@@ -1,6 +1,7 @@
 import {ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { font } from "../styles/typography";
+
  export type Column<T> = {
     key: string;
     header: string;
@@ -9,14 +10,20 @@ import { font } from "../styles/typography";
  };
 
   export type SortState<T> = { key: keyof T; dir: "asc" | "desc" };
+
+  export type FetchNextPageFn<T> = (
+    currentCount: number,
+    pageSize: number
+  ) => Promise<{ records: T[]; total: number }>;
  
   export default function DataTable<T extends Record<string, any>>({
      columns,
-     rows,
+     rows: initialRows,
      dense,
      pageSize,
      getRowStyle,
      onRowClick,
+     onFetchNextPage,
   }: {
      columns: Column<T>[];
      rows: T[];
@@ -24,15 +31,30 @@ import { font } from "../styles/typography";
      pageSize?: number;
      getRowStyle?: (row: any) => React.CSSProperties;
      onRowClick?: (row: T) => void;
+     /** Optional: called when the user pages beyond locally-loaded rows.
+      *  Receives the current row count and page size; must return
+      *  { records, total } where `total` is the full server-side count. */
+     onFetchNextPage?: FetchNextPageFn<T>;
   }) {
+     const [rows, setRows] = useState<T[]>(initialRows);
+     const [serverTotal, setServerTotal] = useState<number | null>(null);
+     const [isFetching, setIsFetching] = useState(false);
+     const fetchedUpTo = useRef(initialRows.length);
+
+     // Keep local rows in sync when the parent rerenders with new initialRows
+     useEffect(() => {
+       setRows(initialRows);
+       fetchedUpTo.current = initialRows.length;
+       setServerTotal(null);
+     }, [initialRows]);
+
      const [sortkey, setSortkey] = useState<keyof T | undefined>("id");
-       const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-      
-       const [currentPage, setCurrentPage] = useState(1);
+     const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+     const [currentPage, setCurrentPage] = useState(1);
  
-       useEffect(() => {
-           setCurrentPage(1);
-         }, [sortkey, sortDir]);
+     useEffect(() => {
+       setCurrentPage(1);
+     }, [sortkey, sortDir]);
  
        const handleSort = (key: keyof T) => {
      if (sortkey === key) {
@@ -56,20 +78,39 @@ import { font } from "../styles/typography";
      ? [...rows].sort((a, b) => {
          const aVal = a[sortkey];
          const bVal = b[sortkey];
-        let cmp: number;
+         let cmp: number;
          if (typeof aVal === "number" && typeof bVal === "number") cmp = aVal - bVal;
          else cmp = String(aVal).localeCompare(String(bVal));
          return sortDir === "asc" ? cmp : -cmp;
        })
      : rows;
- 
-     const totalRows = sortedRows.length;
-       const totalPages = pageSize ? Math.max(1, Math.ceil(totalRows / pageSize)) : 1;
-       const pageIndex = Math.min(Math.max(1, currentPage), totalPages);
-       const paginatedRows = pageSize
-         ? sortedRows.slice((pageIndex - 1) * pageSize, pageIndex * pageSize)
-         : sortedRows;
-       const displayRows = paginatedRows;
+
+     // Total comes from server when available, otherwise local row count
+     const knownTotal = serverTotal ?? sortedRows.length;
+     const totalPages = pageSize ? Math.max(1, Math.ceil(knownTotal / pageSize)) : 1;
+     const pageIndex  = Math.min(Math.max(1, currentPage), totalPages);
+
+     const handlePageChange = async (next: number) => {
+       if (!pageSize || next === pageIndex) return;
+       const neededUpTo = next * pageSize;
+       // If we need rows we haven't loaded yet and a fetcher is provided, fetch now
+       if (onFetchNextPage && neededUpTo > fetchedUpTo.current && !isFetching) {
+         setIsFetching(true);
+         try {
+           const { records, total } = await onFetchNextPage(fetchedUpTo.current, pageSize);
+           setRows((prev) => [...prev, ...records]);
+           setServerTotal(total);
+           fetchedUpTo.current += records.length;
+         } finally {
+           setIsFetching(false);
+         }
+       }
+       setCurrentPage(next);
+     };
+
+     const displayRows = pageSize
+       ? sortedRows.slice((pageIndex - 1) * pageSize, pageIndex * pageSize)
+       : sortedRows;
  
         return (
                     <div
@@ -237,19 +278,21 @@ import { font } from "../styles/typography";
           }}
         >
           <span>
-            Showing {(pageIndex - 1) * pageSize + 1}–{Math.min(pageIndex * pageSize, totalRows)} of {totalRows}
+            {isFetching
+              ? "Loading more records…"
+              : `Showing ${(pageIndex - 1) * pageSize + 1}–${Math.min(pageIndex * pageSize, knownTotal)} of ${knownTotal}`}
           </span>
           <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
             <button
               type="button"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={pageIndex <= 1}
+              onClick={() => handlePageChange(pageIndex - 1)}
+              disabled={pageIndex <= 1 || isFetching}
               style={{
                 padding: "6px 10px",
                 border: "1px solid #e5e7eb",
                 borderRadius: "6px",
                 background: pageIndex <= 1 ? "#f9fafb" : "#ffffff",
-                cursor: pageIndex <= 1 ? "not-allowed" : "pointer",
+                cursor: pageIndex <= 1 || isFetching ? "not-allowed" : "pointer",
                 color: pageIndex <= 1 ? "#9ca3af" : "#374151",
               }}
             >
@@ -260,14 +303,14 @@ import { font } from "../styles/typography";
             </span>
             <button
               type="button"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={pageIndex >= totalPages}
+              onClick={() => handlePageChange(pageIndex + 1)}
+              disabled={pageIndex >= totalPages || isFetching}
               style={{
                 padding: "6px 10px",
                 border: "1px solid #e5e7eb",
                 borderRadius: "6px",
                 background: pageIndex >= totalPages ? "#f9fafb" : "#ffffff",
-                cursor: pageIndex >= totalPages ? "not-allowed" : "pointer",
+                cursor: pageIndex >= totalPages || isFetching ? "not-allowed" : "pointer",
                 color: pageIndex >= totalPages ? "#9ca3af" : "#374151",
               }}
             >
