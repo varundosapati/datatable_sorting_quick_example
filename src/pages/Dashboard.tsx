@@ -1,6 +1,6 @@
 import { CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import DataTable, { Column } from "../components/DataTableNew";
-import { fetchDashboard, fetchPaginatedRecords, INITIAL_PAGINATED_RECORDS, type DashboardFilters } from "../api/client";
+import { fetchDashboard, type DashboardFilters } from "../api/client";
 import { bookingRequestErrors, ERROR_CODES, quoteReqByPairChannel, revenueByChannel, TEAM_CODES, TEAM_PRESET_GROUPS, CHANNEL, CURRENCYPAIR } from "../mock/data";
 import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import { useDashboardData } from "../hooks/useDashboardData";
@@ -234,6 +234,7 @@ type TableSectionProps = {
     wrapStyle?: CSSProperties;
     actionAsDiv?: boolean;
     onFetchNextPage?: (currentCount: number, pageSize: number) => Promise<{ records: any[]; total: number }>;
+    initialTotal?: number;
 };
 
 function TableSection({
@@ -250,6 +251,7 @@ function TableSection({
     wrapStyle,
     actionAsDiv = false,
     onFetchNextPage,
+    initialTotal,
 }: TableSectionProps) {
     const exportProps = {
         className: "export-btn",
@@ -285,6 +287,7 @@ function TableSection({
             onRowClick={onRowClick}
             getRowStyle={getRowStyle}
             onFetchNextPage={onFetchNextPage}
+            initialTotal={initialTotal}
         />
     );
 
@@ -385,7 +388,7 @@ const handleRowClick = (row: any) => {
         setBlotterFilters(EMPTY_BLOTTER_FILTERS);
     };
 
-const { allRecord, dataloading, dataError } = useDashboardData();
+const { allRecord, onFetchNextPage, knownTotal, pageSize: batchPageSize, dataloading, dataError } = useDashboardData();
 
 
 const filteredRecords = filterDashboardData(
@@ -757,21 +760,19 @@ const itemStyle = {
             information: "Displays all indicative and executable quote requests, including whether each resulted in a successfully booked trade.",
             csvFilename: "quoteRequests.csv",
             columns: quoteReqTableCol,
-            rows: INITIAL_PAGINATED_RECORDS as any[],
+            rows: allRecord as any[],
             csvRows: applyFilters(data?.quoteRequests ?? []),
             actionAsDiv: true,
             wrapStyle: { width: "100%" },
-            pageSize: 20,
+            pageSize: batchPageSize,
             getRowStyle: (row: any) =>
                 row.indicative === "Executable" &&
                 row.executable === "Yes" &&
                 (!row.wssDealNumber || row.wssDealNumber.toString().trim() === "")
                     ? { backgroundColor: "#ffe5e5", BorderLeft: "4px solid red" }
                     : {},
-            onFetchNextPage: async (currentCount: number, pageSize: number) => {
-                const { records, total } = await fetchPaginatedRecords(currentCount + 1, pageSize);
-                return { records: records as any[], total };
-            },
+            onFetchNextPage: onFetchNextPage,
+            initialTotal: knownTotal,
         },
         tradeBlotter: {
             title: "Booked Trade Blotter",

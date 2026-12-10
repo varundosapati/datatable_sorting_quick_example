@@ -24,6 +24,7 @@ import { font } from "../styles/typography";
      getRowStyle,
      onRowClick,
      onFetchNextPage,
+     initialTotal,
   }: {
      columns: Column<T>[];
      rows: T[];
@@ -31,13 +32,13 @@ import { font } from "../styles/typography";
      pageSize?: number;
      getRowStyle?: (row: any) => React.CSSProperties;
      onRowClick?: (row: T) => void;
-     /** Optional: called when the user pages beyond locally-loaded rows.
-      *  Receives the current row count and page size; must return
-      *  { records, total } where `total` is the full server-side count. */
      onFetchNextPage?: FetchNextPageFn<T>;
+     /** Seed the server total from the initial load so the DataTable
+      *  shows the correct page count before the first onFetchNextPage call. */
+     initialTotal?: number;
   }) {
      const [rows, setRows] = useState<T[]>(initialRows);
-     const [serverTotal, setServerTotal] = useState<number | null>(null);
+     const [serverTotal, setServerTotal] = useState<number | null>(initialTotal ?? null);
      const [isFetching, setIsFetching] = useState(false);
      const fetchedUpTo = useRef(initialRows.length);
 
@@ -45,8 +46,8 @@ import { font } from "../styles/typography";
      useEffect(() => {
        setRows(initialRows);
        fetchedUpTo.current = initialRows.length;
-       setServerTotal(null);
-     }, [initialRows]);
+       setServerTotal(initialTotal ?? null);
+     }, [initialRows, initialTotal]);
 
      const [sortkey, setSortkey] = useState<keyof T | undefined>("id");
      const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");

@@ -27,29 +27,48 @@ export type DashboardFilters = {
 }
 
 
+export type TradeRecordPage = {
+  records: DashboardRecord[];
+  /** Opaque cursor to pass to the next batch request. Null when no more data. */
+  nextCursor: string | null;
+  /** False when this is the last batch and no more records exist on the server. */
+  hasMore: boolean;
+};
+
 /**
- * Fetches the raw dashboard trade records.
+ * Fetches a batch of up to 500 dashboard trade records from the backend.
  *
- * Today this reads a static JSON file served from /public/mock.
+ * Uses cursor-based pagination so the backend controls what comes next.
+ * Pass `cursor: null` for the first batch; use the `nextCursor` from the
+ * previous response for each subsequent batch.
+ *
+ * @param cursor  Pagination cursor from the previous response, or null for the first batch.
+ * @param limit   Max records to return per batch (default 500).
  */
-export async function retrieveTradeRecords(): Promise<DashboardRecord[]> {
-  const response = await fetch("mock/filterResponse.json");
-
-  const payload = {
-    quote_date_after:"2026-11-09",
-    quote_date_before :"2026-11-10",
-    channel:"GW"
+export async function retrieveTradeRecords(
+  cursor: string | null = null,
+  limit = 500
+): Promise<TradeRecordPage> {
+  const payload: Record<string, unknown> = {
+    quote_date_after: "2026-11-09",
+    quote_date_before: "2026-11-10",
+    channel: "GW",
+    limit,
+    ...(cursor !== null && { cursor }),
   };
-  const apiUrl: string = await runtimeConfig.get("REACT_APP_URL") as string;
-  const response1 = await apiWithAuth.post(`${apiUrl}v1/fx/quotes`, payload, {
-    headers: {
-      "Content-Type": "application/json",
-    },
-  });
 
+  const apiUrl: string = (await runtimeConfig.get("REACT_APP_URL")) as string;
+  const response = await apiWithAuth.post(
+    `${apiUrl}v1/fx/quotes`,
+    payload,
+    { headers: { "Content-Type": "application/json" } }
+  ) as { data: { quotes: DashboardRecord[]; next_cursor: string | null; has_more: boolean } };
 
-  const result: { quotes: DashboardRecord[] } = await response1.data;
-  return result.quotes;
+  return {
+    records:    response.data.quotes,
+    nextCursor: response.data.next_cursor,
+    hasMore:    response.data.has_more,
+  };
 }
 
 function wait(ms: number) {
@@ -134,83 +153,4 @@ revenueByChannel: revenueByChannel
 .filter((r) =>matchesChannel(r.channel)),
 applied: filters
 };
-}
-
-// =============================================================
-// Paginated quote-request records (server-side pagination demo)
-// =============================================================
-
-export type PaginatedQuoteRecord = {
-  id: number;
-  teamCode: string;
-  salesPerson: string;
-  client: string;
-  channelCode: string;
-  buyCcy: string;
-  buyAmt: number;
-  sellCcy: string;
-  sellAmt: number;
-  timestamp: string;
-  wssDealNumber: string;
-};
-
-const TEAMS   = ["FX Sales 1", "FX Sales 2", "FX Sales 3", "Asia Desk", "GFB FX East"];
-const PERSONS = ["John", "Mike", "Sarah", "Alex", "Nisha", "Meela"];
-const CLIENTS = ["Acme Capital", "Zenith Bank", "Orbit Investments", "NorthWind", "BlueSky Fund"];
-const CHANNELS = ["GW", "GWT", "TAG"];
-const CCY_PAIRS: [string, string][] = [
-  ["USD", "EUR"], ["GBP", "USD"], ["USD", "JPY"],
-  ["AUD", "USD"], ["USD", "CAD"],
-];
-
-/** Deterministic pseudo-random in [0, max) seeded by id + offset */
-export function seeded(id: number, offset: number, max: number): number {
-  return ((id * 2654435761 + offset) >>> 0) % max;
-}
-
-/** Generate a single mock paginated record for a given 1-based record id */
-export function generateRecord(id: number): PaginatedQuoteRecord {
-  const [buyCcy, sellCcy] = CCY_PAIRS[seeded(id, 0, CCY_PAIRS.length)];
-  const base = new Date("2026-01-01T00:00:00Z");
-  base.setMinutes(base.getMinutes() + id * 7);
-
-  return {
-    id,
-    teamCode:      TEAMS[seeded(id, 1, TEAMS.length)],
-    salesPerson:   PERSONS[seeded(id, 2, PERSONS.length)],
-    client:        CLIENTS[seeded(id, 3, CLIENTS.length)],
-    channelCode:   CHANNELS[seeded(id, 4, CHANNELS.length)],
-    buyCcy,
-    buyAmt:        (seeded(id, 5, 9) + 1) * 500_000,
-    sellCcy,
-    sellAmt:       (seeded(id, 6, 9) + 1) * 400_000,
-    timestamp:     base.toISOString(),
-    wssDealNumber: `WS${String(id).padStart(7, "0")}`,
-  };
-}
-
-/** First 500 records — available immediately, no network call needed */
-export const INITIAL_PAGINATED_RECORDS: PaginatedQuoteRecord[] =
-  Array.from({ length: 500 }, (_, i) => generateRecord(i + 1));
-
-/**
- * Simulates a backend call returning the next page of records.
- * Replace this function body with a real fetch when the backend is ready.
- *
- * @param offset  First record id to return (1-based)
- * @param limit   Number of records to return
- */
-export async function fetchPaginatedRecords(
-  offset: number,
-  limit: number
-): Promise<{ records: PaginatedQuoteRecord[]; total: number }> {
-  await new Promise((res) => setTimeout(res, 300)); // simulate latency
-
-  const TOTAL_ON_SERVER = 520;
-  const records = Array.from({ length: limit }, (_, i) => {
-    const id = offset + i;
-    return id <= TOTAL_ON_SERVER ? generateRecord(id) : null;
-  }).filter(Boolean) as PaginatedQuoteRecord[];
-
-  return { records, total: TOTAL_ON_SERVER };
 }
