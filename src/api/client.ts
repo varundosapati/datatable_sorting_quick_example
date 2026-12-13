@@ -27,48 +27,29 @@ export type DashboardFilters = {
 }
 
 
-export type TradeRecordPage = {
-  records: DashboardRecord[];
-  /** Opaque cursor to pass to the next batch request. Null when no more data. */
-  nextCursor: string | null;
-  /** False when this is the last batch and no more records exist on the server. */
-  hasMore: boolean;
-};
-
 /**
- * Fetches a batch of up to 500 dashboard trade records from the backend.
+ * Fetches the raw dashboard trade records.
  *
- * Uses cursor-based pagination so the backend controls what comes next.
- * Pass `cursor: null` for the first batch; use the `nextCursor` from the
- * previous response for each subsequent batch.
- *
- * @param cursor  Pagination cursor from the previous response, or null for the first batch.
- * @param limit   Max records to return per batch (default 500).
+ * Today this reads a static JSON file served from /public/mock.
  */
-export async function retrieveTradeRecords(
-  cursor: string | null = null,
-  limit = 500
-): Promise<TradeRecordPage> {
-  const payload: Record<string, unknown> = {
-    quote_date_after: "2026-11-09",
-    quote_date_before: "2026-11-10",
-    channel: "GW",
-    limit,
-    ...(cursor !== null && { cursor }),
-  };
+export async function retrieveTradeRecords(): Promise<DashboardRecord[]> {
+  const response = await fetch("mock/filterResponse.json");
 
-  const apiUrl: string = (await runtimeConfig.get("REACT_APP_URL")) as string;
-  const response = await apiWithAuth.post(
-    `${apiUrl}v1/fx/quotes`,
-    payload,
-    { headers: { "Content-Type": "application/json" } }
-  ) as { data: { quotes: DashboardRecord[]; next_cursor: string | null; has_more: boolean } };
-
-  return {
-    records:    response.data.quotes,
-    nextCursor: response.data.next_cursor,
-    hasMore:    response.data.has_more,
+  const payload = {
+    quote_date_after:"2026-11-09",
+    quote_date_before :"2026-11-10",
+    channel:"GW"
   };
+  const apiUrl: string = await runtimeConfig.get("REACT_APP_URL") as string;
+  const response1 = await apiWithAuth.post(`${apiUrl}v1/fx/quotes`, payload, {
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
+
+
+  const result: { quotes: DashboardRecord[] } = await response1.data;
+  return result.quotes;
 }
 
 function wait(ms: number) {
