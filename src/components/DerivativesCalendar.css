@@ -1,0 +1,133 @@
+.derivatives-calendar {
+    width: 100%;
+    background: white;
+    border: 1px solid #d5dce5;
+    margin-top: 20px;
+    overflow-x: auto;
+    box-sizing: border-box;
+}
+
+.calendar-header {
+    background: #adc7e0;
+    color: white;
+    padding: 10px 15px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.calendar-table {
+    width: 100%;
+    min-width: 1050px;
+    border-collapse: collapse;
+    border: 1px solid #d5dce5;
+    font-size: 13px;
+    table-layout: auto;
+}
+
+.calendar-table th {
+    background: #83a4ca;
+    color: white;
+    padding: 10px 8px;
+    border: 1px solid #d5dce5;
+    text-align: center;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.calendar-table th:first-child {
+   min-width: 190px;
+    text-align: left;
+    padding-left: 15px;
+}
+
+.calendar-table td {
+    padding: 10px 8px;
+    border: 1px solid #d5dce5;
+    text-align: center;
+    background: white;
+    white-space: nowrap;
+}
+
+.calendar-table tbody tr:nth-child(even)  td {
+    background: #f7f9fb;
+}
+
+.calendar-table tbody tr:hover td {
+    background: #eef3f7;
+}
+
+.product-name {
+   
+    font-weight: 600;
+    color: #333;
+}
+
+.count-button {
+    min-width: 30px;
+    height: 28px;
+    padding: 3px 8px;
+    border: none;
+    border-radius: 3px;
+    background: #416b96;
+    color: white;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.count-button:hover:not(:disabled) {
+    background: #315773;
+}
+
+.count-button:disabled {
+    background: transparent;
+    color: #666;
+    cursor: default;
+}
+
+.derivative-details {
+    padding: 18px 15px;
+}
+
+.derivative-details h3 {
+   margin: 0 0 12px 0;
+   font-size: 16px;
+   font-weight: 600;
+   color: #333;
+}
+
+
+
+.details-table {
+    width: 100%;
+    min-width: 900px;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.details-table th {
+    background: #83a4ca;
+    color: white;
+    padding: 10px 12px;
+    border: 1px solid #d5dce5;
+    text-align: left;
+    font-weight: 600;
+    white-space: nowrap;;
+}
+
+.details-table td {
+    padding: 9px 12px;
+    border: 1px solid #e0e0e0;
+    text-align: left;
+    color: #333;
+}
+
+
+.details-table tbody tr:nth-child(even) td {
+    background: #f7f9fb;
+}
+
+.details-table tbody tr:hover td {
+background: #eef3f7;
+}
