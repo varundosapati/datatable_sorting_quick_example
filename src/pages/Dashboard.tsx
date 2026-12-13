@@ -5,7 +5,7 @@ import { quoteReqbyErrCodeCol, bookingReqbyErrCodeCol,
   derivativesBlotterCol, svbGoFileUploadCol,
   errorCodeTradeDetailsCol, revbyChannelCol}
   from "../types/columnsConfig";
-import { TableSectionProps } from "../types/tableSectionProps";
+import { TableSectionProps } from "../types/tableSelectionProps";
 import { fetchDashboard, type DashboardFilters } from "../api/client";
 import {
   TEAM_PRESET_GROUPS,
@@ -17,7 +17,7 @@ import { Box, Typography } from "@mui/material";
 import Select from "react-select";
 import MultiSelect from "../components/MultiSelect";
 import ExportMenu from "../components/ExportMenu";
-import { downloadCsv, rowsToCsv } from "../utils/csvExport";
+import { downloadCsv, rowsToCsv } from "../utils/csvExports";
 import { Download } from "lucide-react";
 import { useDashboardData } from "../hooks/useDashboardData";
 import apiWithAuth from "../pages/auth/auth";
@@ -30,6 +30,10 @@ import DerivativesCalendar from "../components/DerivativesCalendar";
 import {irisColor} from "../styles/iris-style/irisColor";
 import {irisFont, irisFontWeight} from "../styles/iris-style/irisFont";
 import IRISButton from "../components/IRISButton";
+import { BlotterTable } from "../features/blotter/BlotterTable";
+import { normalizeCriteria } from "../features/blotter/criteria";
+import { useBlotterSession } from "../features/blotter/hooks";
+import { toQuoteRows } from "../features/blotter/quoteRows";
 
 const outerBoxStyle = {
   display: "block",
@@ -77,20 +81,22 @@ function TableSection({
                         getRowStyle,
                         wrapStyle,
                         actionAsDiv = false,
+                        tableSlot,
                       }: TableSectionProps) {
   const exportProps = {
     className: "export-btn",
     style: exportCsvButtonStyle,
     title: "Export CSV",
     "aria-label": "Export users to CSV",
-    onClick: () =>
-      downloadCsv(
-        csvFilename,
-        rowsToCsv(
-          csvColumnDefs(columns),
-          csvRows as unknown as Record<string, unknown>[]
-        )
-      ),
+    onClick: async () => {
+      try {
+        const exportRows = typeof csvRows === "function" ? await csvRows() : csvRows;
+        downloadCsv(csvFilename, rowsToCsv(csvColumnDefs(columns), exportRows as unknown as Record<string, unknown>[]));
+      } catch (error) {
+        console.error("CSV export failed:", error);
+        alert("Export failed. Please try again.");
+      }
+    },
   };
 
   const action = actionAsDiv ? (
@@ -103,7 +109,7 @@ function TableSection({
     </button>
   );
 
-  const table = (
+  const table = tableSlot ?? (
     <DataTable
       dense={dense}
       columns={columns}
@@ -214,7 +220,9 @@ export default function Dashboard({ selectedView }: {selectedView: string}) {
     setBlotterFilters(EMPTY_BLOTTER_FILTERS);
   };
 
-  const { allRecord, dataloading, dataError } = useDashboardData();
+  // Only Quote Errors needs every record (it aggregates); the paged Quote Request table loads batches on demand.
+  const { allRecord, dataloading, dataError } = useDashboardData({ enabled: selectedView === "quoteErrors" });
+  const blotterSession = useBlotterSession();
 
   const filteredRecords = filterDashboardData(
     allRecord,
@@ -520,8 +528,14 @@ const currencyPairRows = buildCurrencyPairRows(quoteRecords);
       setLoading(false);
     }
   }, [filters]);
+  // Manual and automatic refresh also rebuild the paged data from the backend (new generation).
+  const refreshBlotterData = blotterSession.refreshAll;
+  const loadAndRefresh = useCallback(async () => {
+    refreshBlotterData();
+    await load();
+  }, [load, refreshBlotterData]);
 
-  const { enabled, setEnabled, nextInSec } = useAutoRefresh(load, 30 * 60 * 10000);
+  const { enabled, setEnabled, nextInSec } = useAutoRefresh(loadAndRefresh, 30 * 60 * 10000);
 
   useEffect(() => {
     load();
@@ -605,6 +619,24 @@ const currencyPairRows = buildCurrencyPairRows(quoteRecords);
   // Each entry describes a single-table view. The "quoteErrors" view renders
   // two tables and "derivativesCalendar" renders a custom component, so both
   // are handled as special cases in the render switch below.
+  // Backend criteria = the committed (Apply) filters. Memoized: it is the shared dataset identity.
+  const criteria = useMemo(() => normalizeCriteria(filters), [filters]);
+
+  // Highlights executable quotes without a deal number (same rule as before).
+  const quoteRowStyle = (row: any) =>
+    row.indicative === "Executable" &&
+    row.executable === "Yes" &&
+    (!row.wssDealNumber || row.wssDealNumber.toString().trim() === "")
+      ? { backgroundColor: "#ffe5e5", BorderLeft: "4px solid red" }
+      : {};
+
+  // CSV export of the paged table exports ALL matching records (loads the remaining batches).
+  const exportQuoteRows = async () => {
+    const key = blotterSession.service.dataset(criteria);
+    const batches = await blotterSession.service.loadAll(key);
+    return toQuoteRows(batches.flatMap((batch) => batch.records));
+  };
+
   const singleTableConfigs: Record<string, TableSectionProps> = {
     currencyPair: {
       title: "Quote Request By Currency Pair and Channel",
@@ -620,16 +652,14 @@ const currencyPairRows = buildCurrencyPairRows(quoteRecords);
       information: "Displays all indicative and executable quote requests, including whether each resulted in a successfully booked trade.",
       csvFilename: "quoteRequests.csv",
       columns: quoteReqTableCol,
-      rows: filteredQuoteTableRows,
-      csvRows: filteredQuoteTableRows,
+      rows: [],
+      csvRows: exportQuoteRows,
+      tableSlot: (
+        <BlotterTable blotterId="quotetable" criteria={criteria} columns={quoteReqTableCol} getRowStyle={quoteRowStyle} />
+      ),
       actionAsDiv: true,
       wrapStyle: { width: "100%" },
-      getRowStyle: (row: any) =>
-        row.indicative === "Executable" &&
-        row.executable === "Yes" &&
-        (!row.wssDealNumber || row.wssDealNumber.toString().trim() === "")
-          ? { backgroundColor: "#ffe5e5", BorderLeft: "4px solid red" }
-          : {},
+      getRowStyle: quoteRowStyle,
     },
     tradeBlotter: {
       title: "Booked Trade Blotter",
@@ -720,7 +750,7 @@ const currencyPairRows = buildCurrencyPairRows(quoteRecords);
                   <button className="preset-button" onClick={() => setEnabled(!enabled)} type="button">
                     Auto Refresh: {enabled ? "ON" : "OFF"} {enabled ? `(${nextInSec}s)` : ""}
                   </button>
-                  <button className="btn" onClick={load} type="button">
+                  <button className="btn" onClick={loadAndRefresh} type="button">
                     Manual Refresh
                   </button>
                   <div style={{ margin: 10, color: "black", fontSize: 12, textAlign: "left"}} >
@@ -1324,14 +1354,14 @@ const currencyPairRows = buildCurrencyPairRows(quoteRecords);
                       <IRISButton
                         stypeType="type2"
                         extraStyle={buttonStyle}
-                        onClick={() => handleResetFilters}
+                        onClick={handleResetFilters}
                       >
                         Reset
                       </IRISButton>
                       <IRISButton
                         stypeType="type1"
                         extraStyle={buttonStyle}
-                        onClick={() => handleApplyFilters}
+                        onClick={handleApplyFilters}
                       >
                         Submit
                       </IRISButton>

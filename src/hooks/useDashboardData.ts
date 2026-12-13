@@ -1,43 +1,22 @@
-import { useEffect, useState } from "react";
-import { retrieveTradeRecords } from "../api/client";
+import { normalizeCriteria } from "../features/blotter/criteria";
+import { useAllBatches } from "../features/blotter/hooks";
 import type { DashboardRecord } from "../utils/filterDashboardData";
 
+const DEFAULT_CRITERIA = normalizeCriteria();
 
-export function useDashboardData() {
-  const [allRecord, setAllRecord] = useState<DashboardRecord[]>([]);
-  const [dataloading, setDataLoading] = useState(true);
-  const [dataError, setDataError] = useState<string | null>(null);
+/**
+ * Same public shape as before: every record, unfiltered (Quote Errors filters and
+ * aggregates them locally, exactly as it always did). The records now come through the
+ * shared batch cache, so they are fetched once, shared with the paged Quote Request
+ * table when the criteria match, and only when `enabled`.
+ */
+export function useDashboardData(options: { enabled?: boolean } = {}) {
+  const { enabled = true } = options;
+  const { records, loading, error } = useAllBatches(DEFAULT_CRITERIA, enabled);
 
-  useEffect(() => {
-    let active = true;
-
-    const load = async () => {
-      try {
-        const trades = await retrieveTradeRecords();
-
-        if (active) {
-          setAllRecord(trades);
-          setDataError(null);
-        }
-      } catch (error) {
-        console.error("Trade records loading error:", error);
-
-        if (active) {
-          setDataError("Unable to load Dashboard Json");
-        }
-      } finally {
-        if (active) {
-          setDataLoading(false);
-        }
-      }
-    };
-
-    load();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  return { allRecord, dataloading, dataError };
+  return {
+    allRecord: records as DashboardRecord[],
+    dataloading: enabled && loading,
+    dataError: error ? "Unable to load Dashboard Json" : null,
+  };
 }

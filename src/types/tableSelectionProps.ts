@@ -1,4 +1,4 @@
-import {CSSProperties} from "react";
+import {CSSProperties, ReactNode} from "react";
 
 export type TableSectionProps = {
   title: string;
@@ -6,7 +6,10 @@ export type TableSectionProps = {
   csvFilename: string;
   columns: any[];
   rows: any[];
-  csvRows: any[];
+  /** Rows to export, or a function (sync or async) that returns them, e.g. to load every batch. */
+  csvRows: any[] | (() => any[] | Promise<any[]>);
+  /** Replaces the default DataTable (e.g. a paged BlotterTable with its own footer). */
+  tableSlot?: ReactNode;
   pageSize?: number;
   dense?: boolean;
   onRowClick?: (row: any) => void;

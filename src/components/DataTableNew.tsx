@@ -18,6 +18,9 @@ import {irisFont, irisFontWeight} from "../styles/iris-style/irisFont";
      pageSize,
      getRowStyle,
      onRowClick,
+     getRowId,
+     initialSort,
+     onSortChange,
   }: {
      columns: Column<T>[];
      rows: T[];
@@ -25,9 +28,15 @@ import {irisFont, irisFontWeight} from "../styles/iris-style/irisFont";
      pageSize?: number;
      getRowStyle?: (row: any) => React.CSSProperties;
      onRowClick?: (row: T) => void;
+     /** Optional stable row key (defaults to the row index, as before). */
+     getRowId?: (row: T) => string;
+     /** Optional initial sort, e.g. restored when a view is shown again. */
+     initialSort?: { key: string; dir: "asc" | "desc" } | null;
+     /** Optional notification when the user changes the sort. */
+     onSortChange?: (sort: { key: string; dir: "asc" | "desc" }) => void;
   }) {
-     const [sortkey, setSortkey] = useState<keyof T | undefined>("id");
-       const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+     const [sortkey, setSortkey] = useState<keyof T | undefined>((initialSort?.key as keyof T | undefined) ?? "id");
+       const [sortDir, setSortDir] = useState<"asc" | "desc">(initialSort?.dir ?? "asc");
 
        const [currentPage, setCurrentPage] = useState(1);
 
@@ -37,10 +46,11 @@ import {irisFont, irisFontWeight} from "../styles/iris-style/irisFont";
 
        const handleSort = (key: keyof T) => {
      if (sortkey === key) {
-       setSortDir(sortDir === "asc" ? "desc" : "asc");
+       const nextDir = sortDir === "asc" ? "desc" : "asc"; setSortDir(nextDir); onSortChange?.({ key: String(key), dir: nextDir });
      } else {
        setSortkey(key);
        setSortDir("asc");
+       onSortChange?.({ key: String(key), dir: "asc" });
      }
    };
 
@@ -179,7 +189,7 @@ import {irisFont, irisFontWeight} from "../styles/iris-style/irisFont";
 
               return (
               <tr
-                key={i}
+                key={getRowId ? getRowId(r) : i}
                 style={{
                   ...rowStyle,
                   background: rowStyle.backgroundColor
