@@ -286,7 +286,7 @@ export class BatchService {
       if (meta.nextCursor !== null && d.manifest.some((m) => m.nextCursor === meta.nextCursor)) {
         throw failure("cursor-loop", "Backend repeated a cursor");
       }
-      if (meta.hasMore && meta.count !== BATCH_SIZE) throw failure("short-batch", "A non-final batch must contain exactly 500 records");
+      if (meta.hasMore && meta.count !== BATCH_SIZE) throw failure("short-batch", `A non-final batch must contain exactly ${BATCH_SIZE} records`);
       d.manifest = [...d.manifest, meta];
     }
 

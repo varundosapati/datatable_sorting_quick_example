@@ -1,9 +1,40 @@
 import type { BatchMeta } from "./types";
 
+export const DEFAULT_BATCH_SIZE = 500;
+export const DEFAULT_PAGE_SIZE = 20;
+
+/**
+ * Batch and page sizes. Production uses 500 / 20. For manual validation they can be
+ * overridden with Vite env vars (e.g. in `.env.development.local`):
+ *   VITE_BLOTTER_BATCH_SIZE=5
+ *   VITE_BLOTTER_PAGE_SIZE=1
+ * The batch size must be a whole multiple of the page size; otherwise the defaults are used.
+ */
+export function resolvePaginationSizes(env: Record<string, unknown> = {}) {
+  const read = (name: string) => {
+    const n = Number(env[name]);
+    return Number.isInteger(n) && n > 0 ? n : undefined;
+  };
+  const batch = read("VITE_BLOTTER_BATCH_SIZE");
+  const page = read("VITE_BLOTTER_PAGE_SIZE");
+  if (batch === undefined && page === undefined) {
+    return { batchSize: DEFAULT_BATCH_SIZE, pageSize: DEFAULT_PAGE_SIZE };
+  }
+  const batchSize = batch ?? DEFAULT_BATCH_SIZE;
+  const pageSize = page ?? DEFAULT_PAGE_SIZE;
+  if (batchSize % pageSize !== 0) {
+    console.warn(`[blotter] batch size ${batchSize} is not a multiple of page size ${pageSize}; using ${DEFAULT_BATCH_SIZE}/${DEFAULT_PAGE_SIZE}.`);
+    return { batchSize: DEFAULT_BATCH_SIZE, pageSize: DEFAULT_PAGE_SIZE };
+  }
+  return { batchSize, pageSize };
+}
+
+const SIZES = resolvePaginationSizes(import.meta.env as Record<string, unknown>);
+
 /** Records fetched per backend batch. */
-export const BATCH_SIZE = 500;
-/** Records rendered per blotter page. Fixed for this feature. */
-export const PAGE_SIZE = 20;
+export const BATCH_SIZE = SIZES.batchSize;
+/** Records rendered per blotter page. */
+export const PAGE_SIZE = SIZES.pageSize;
 export const PAGES_PER_BATCH = BATCH_SIZE / PAGE_SIZE;
 
 type Counted = Pick<BatchMeta, "count">;
