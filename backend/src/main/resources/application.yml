@@ -1,0 +1,10 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: quote-processing-service
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
